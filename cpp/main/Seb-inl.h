@@ -110,7 +110,7 @@ namespace SEB_NAMESPACE {
   Float Smallest_enclosing_ball<Float, Pt, PointAccessor>::find_stop_fraction(int& stopper)
   // Given the center of the current enclosing ball and the
   // walking direction center_to_aff, determine how much we can walk
-  // into this direction without losing a point from S.  The (positive)
+  // into this direction without losing a point from S.  The (nonnegative)
   // factor by which we can walk along center_to_aff is returned.
   // Further, stopper is set to the index of the most restricting point
   // and to -1 if no such point was found.
@@ -149,20 +149,24 @@ namespace SEB_NAMESPACE {
         Float bound = radius_square;
         bound -= inner_product(center_to_point,center_to_point+dim,
                                center_to_point,Float(0));
+        // A point on the boundary can stop the walk immediately. Allow for
+        // rounding in the subtraction of the two squared distances.
+        if (bound < 0 && bound >= -Eps * radius_square)
+          bound = 0;
         bound /= 2 * (dist_to_aff_square - dir_point_prod);
 
-        // watch for numerical instability - if bound=0 then we are
-        // going to walk by zero units, and thus hit an infinite loop.
-        //
-        // If we are walking < 0, then we are going the wrong way,
-        // which can happen if we were to disable the test just above
-        // (the "dist_to_aff_square-dir_point_prod" test)
-
-        // take the smallest fraction:
-        if (bound > 0 && bound < scale) {
+        // Only add a zero-step stopper if it enlarges the affine span.
+        // In particular, a duplicate of a support point must not be added.
+        if (bound >= 0 && bound < scale) {
+          if (bound == 0 &&
+              support->shortest_vector_to_span(S[j], center_to_point)
+                <= sqr(Eps * radius_))
+            continue;
           scale   = bound;
           stopper = j;
           SEB_DEBUG (margin = dist_to_aff - dir_point_prod / dist_to_aff;)
+          if (scale == 0)
+            break;
         }
       }
 
