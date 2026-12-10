@@ -37,7 +37,7 @@ public class Miniball
   private final int size;
   private final int dim;
   private int iteration;
-  private final double[] center, centerToAff, centerToPoint, lambdas;
+  private final double[] center, centerToAff, centerToPoint, pointToAff, lambdas;
   private double distToAff, distToAffSquare;
   private double squaredRadius, radius;
   private final Subspan support;
@@ -61,6 +61,7 @@ public class Miniball
     center = new double[dim];
     centerToAff = new double[dim];
     centerToPoint = new double[dim];
+    pointToAff = new double[dim];
     lambdas = new double[dim + 1];
     support = initBall();
     compute();
@@ -319,7 +320,7 @@ public class Miniball
   /**
    * Given the center of the current enclosing ball and the walking direction {@code centerToAff},
    * determine how much we can walk into this direction without losing a point from <i>S</i>. The
-   * (positive) factor by which we can walk along {@code centerToAff} is returned. Further,
+   * (nonnegative) factor by which we can walk along {@code centerToAff} is returned. Further,
    * {@code stopper} is set to the index of the most restricting point and to -1 if no such point
    * was found.
    */
@@ -351,14 +352,27 @@ public class Miniball
         double bound = 0;
         for (int i = 0; i < dim; ++i)
           bound += centerToPoint[i] * centerToPoint[i];
-        bound = (squaredRadius - bound) / 2 / (distToAffSquare - dirPointProd);
+        bound = squaredRadius - bound;
+        // A point already on the boundary can stop the walk immediately.
+        if (bound < 0 && bound >= -Eps * squaredRadius)
+          bound = 0;
+        bound = bound / 2 / (distToAffSquare - dirPointProd);
 
-        // Take the smallest fraction
-        if (bound > 0 && bound < scale)
+        if (bound >= 0 && bound < scale)
         {
+          if (bound == 0)
+          {
+            // A zero step must add an independent point to the support.
+            for (int i = 0; i < dim; ++i)
+              centerToPoint[i] = S.coord(j, i);
+            if (support.shortestVectorToSpan(centerToPoint, pointToAff) <= sqr(Eps * radius))
+              continue;
+          }
           if (log) debug("found stopper " + j + " bound=" + bound + " scale=" + scale);
           scale = bound;
           stopper = j;
+          if (scale == 0)
+            break;
         }
       }
 

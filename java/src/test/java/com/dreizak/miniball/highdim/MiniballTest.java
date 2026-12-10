@@ -9,11 +9,58 @@ import java.io.InputStream;
 import org.junit.Ignore;
 import org.junit.Test;
 
+import com.dreizak.miniball.model.ArrayPointSet;
 import com.dreizak.miniball.model.PointSet;
 import com.dreizak.miniball.model.PointSetUtils;
 
 public class MiniballTest
 {
+  @Test(timeout = 2000)
+  public void test_cospherical_cap()
+  {
+    double x = Math.sqrt(0.75);
+    assertEncloses(new double[][] {
+        {x, 0, 0.5}, {-x / 2, 0.75, 0.5}, {-x / 2, -0.75, 0.5}, {0, 0, 1}
+    }, x);
+  }
+
+  @Test(timeout = 2000)
+  public void test_rounded_boundary()
+  {
+    assertEncloses(new double[][] {
+        {-1, -4, -4}, {0, -4, 4}, {-1, -5, 4}, {-4, -1, 4}
+    }, Math.sqrt(4059.0) / 14);
+  }
+
+  @Test(timeout = 2000)
+  public void test_duplicate_support_point()
+  {
+    assertEncloses(new double[][] {
+        {3, -2, 2}, {-5, 4, -2}, {5, -5, 1}, {2, 1, 0}, {5, -3, 5}, {-5, 4, -2}
+    }, 7.069188957624294);
+  }
+
+  private static void assertEncloses(double[][] coordinates, double expectedRadius)
+  {
+    ArrayPointSet points = new ArrayPointSet(3, coordinates.length);
+    for (int i = 0; i < coordinates.length; ++i)
+      for (int j = 0; j < 3; ++j)
+        points.set(i, j, coordinates[i][j]);
+
+    Miniball ball = new Miniball(points);
+    assertEquals(expectedRadius, ball.radius(), 1e-10);
+    for (double[] point : coordinates)
+    {
+      double squaredDistance = 0;
+      for (int j = 0; j < 3; ++j)
+      {
+        double delta = point[j] - ball.center()[j];
+        squaredDistance += delta * delta;
+      }
+      assertTrue(Math.sqrt(squaredDistance) <= ball.radius() + 1e-10);
+    }
+  }
+
   @Test
   public void test_almost_cospherical_points_3() throws IOException
   {
@@ -51,12 +98,12 @@ public class MiniballTest
   public void test_cocircular_points_large_radius_2() throws IOException
   {
     Miniball mb = computeFromFile(getClass().getResourceAsStream("data/cocircular_points_large_radius_2.data"));
-    double[] expectedCenter = {
-        2.25917732813639420e-08, 2.66532983586183870e-08
-    };
+    // The fixture contains antipodal pairs on a circle centered at the origin.
+    double expectedSquaredRadius = 1.12830550249511283e+18;
+    double centerTolerance = Math.ulp(Math.sqrt(expectedSquaredRadius));
     assertEquals(13824, mb.size());
-    assertAlmostEquals(expectedCenter, mb.center());
-    assertAlmostEquals(1.12830550249511283e+18, mb.squaredRadius());
+    assertEquals(0.0, Math.hypot(mb.center()[0], mb.center()[1]), centerTolerance);
+    assertEquals(expectedSquaredRadius, mb.squaredRadius(), Math.ulp(expectedSquaredRadius));
   }
 
   @Test
